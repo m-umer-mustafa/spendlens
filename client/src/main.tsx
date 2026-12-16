@@ -10,6 +10,9 @@ import Dashboard from "./pages/Dashboard";
 import Expenses from "./pages/Expenses";
 import Scan from "./pages/Scan";
 import Ask from "./pages/Ask";
+import { installAiKeyFetch } from "./lib/aiKey";
+
+installAiKeyFetch();
 
 function Private({ children }: { children: ReactNode }) {
   const { user, ready } = useApp();

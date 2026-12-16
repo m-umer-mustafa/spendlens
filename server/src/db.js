@@ -14,7 +14,8 @@ export async function connectDb() {
     uri = memoryServer.getUri("spendlens");
     console.log("[db] MONGODB_URI not set, using in-memory MongoDB");
   }
-  await mongoose.connect(uri);
+  // Each app keeps its own database, so several apps can share one cluster and one connection string.
+  await mongoose.connect(uri, { dbName: process.env.MONGODB_DB || "spendlens" });
   console.log("[db] connected");
 }
 

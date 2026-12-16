@@ -9,11 +9,14 @@ import { QuerySpec, buildPipeline, describeAnswer, parseQuestion } from "../lib/
 import { budgetStatus, findAnomalies, findRecurring } from "../lib/insights.js";
 import { categorize, learn } from "../ai/categorize.js";
 import { recognize } from "../ai/ocr.js";
-import { claudeEnabled, extractReceipt, parseQuestionWithClaude } from "../ai/claude.js";
+import { extractReceipt, parseQuestionWithClaude } from "../ai/claude.js";
+import { addKeyRoutes, claudeAvailable, serverHasKey, userKey } from "../ai/userKey.js";
 import { requireAuth } from "./auth.js";
 
 const router = express.Router();
 router.use(requireAuth);
+router.use(userKey);
+addKeyRoutes(router);
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -29,7 +32,7 @@ const monthRange = (key) => {
 const currentMonth = () => new Date().toISOString().slice(0, 7);
 const monthKey = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 
-router.get("/meta", (_req, res) => res.json({ categories: CATEGORIES.map(({ name, color }) => ({ name, color })), claude: claudeEnabled }));
+router.get("/meta", (req, res) => res.json({ categories: CATEGORIES.map(({ name, color }) => ({ name, color })), claude: claudeAvailable(req.anthropicKey), serverKey: serverHasKey }));
 
 // ---------- expenses ----------
 router.get("/expenses", async (req, res) => {
@@ -108,8 +111,8 @@ router.post("/receipts/scan", upload.single("receipt"), async (req, res) => {
   const rules = parseReceipt(text);
   let fields = { ...rules, date: rules.date?.toISOString().slice(0, 10) ?? null };
   let parsedBy = "rules";
-  if (claudeEnabled && (confidence < 85 || !rules.total || !rules.merchant)) {
-    const ai = await extractReceipt(text, new Date().toISOString().slice(0, 10));
+  if (claudeAvailable(req.anthropicKey) && (confidence < 85 || !rules.total || !rules.merchant)) {
+    const ai = await extractReceipt(text, new Date().toISOString().slice(0, 10), req.anthropicKey);
     if (ai?.total) {
       fields = { ...fields, ...ai, currency: rules.currency };
       parsedBy = "claude";
@@ -189,8 +192,8 @@ router.post("/ask", async (req, res) => {
   let spec = parseQuestion(question.data, { now, merchants });
   let parsedBy = "rules";
   const ruleFoundLittle = !spec.category && !spec.merchant && !spec.from && spec.groupBy === "none";
-  if (claudeEnabled && ruleFoundLittle) {
-    const ai = await parseQuestionWithClaude(question.data, { today: now.toISOString().slice(0, 10), merchants });
+  if (claudeAvailable(req.anthropicKey) && ruleFoundLittle) {
+    const ai = await parseQuestionWithClaude(question.data, { today: now.toISOString().slice(0, 10), merchants, key: req.anthropicKey });
     const checked = ai && QuerySpec.safeParse(ai);
     if (checked?.success) {
       spec = checked.data;

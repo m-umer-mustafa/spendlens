@@ -3,6 +3,7 @@ import { animate, AnimatePresence, motion, useMotionValue, useTransform } from "
 import { NavLink, useNavigate } from "react-router-dom";
 import { api, rs } from "../lib/api";
 import { useApp } from "../lib/store";
+import AiKeyMenu from "./AiKeyMenu";
 
 export function Logo({ size = 28 }: { size?: number }) {
   return (
@@ -25,7 +26,7 @@ const TABS = [
 ] as const;
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { user, setUser } = useApp();
+  const { user, setUser, serverKey } = useApp();
   const navigate = useNavigate();
   return (
     <div className="min-h-screen">
@@ -45,6 +46,7 @@ export function Shell({ children }: { children: ReactNode }) {
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-3 text-sm">
+            <AiKeyMenu serverKey={serverKey} />
             <span className="hidden font-semibold sm:inline">{user?.name}</span>
             <button
               className="btn bg-white px-3 py-1.5 text-xs"

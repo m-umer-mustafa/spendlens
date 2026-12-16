@@ -1,0 +1,23 @@
+# Render Blueprint: one free web service that runs the API and serves the built React app.
+# In the Render dashboard choose New > Blueprint, pick this repo, and paste MONGODB_URI when asked.
+services:
+  - type: web
+    name: spendlens
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: MONGOMS_DISABLE_POSTINSTALL
+        value: "1"
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true

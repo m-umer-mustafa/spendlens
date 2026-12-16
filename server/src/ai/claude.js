@@ -1,14 +1,15 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { CATEGORY_NAMES } from "../lib/categories.js";
+import { claudeClient } from "./userKey.js";
 
-// Claude is optional. With ANTHROPIC_API_KEY set it cleans up messy OCR text
-// into structured receipt fields and parses harder questions into the same
-// query spec the rule parser produces. Without it, Spendlens uses rules only.
-const client = process.env.ANTHROPIC_API_KEY ? new Anthropic() : null;
-export const claudeEnabled = Boolean(client);
+// Claude is optional. With an Anthropic API key (the visitor's own, or
+// ANTHROPIC_API_KEY on the server) it cleans up messy OCR text into structured
+// receipt fields and parses harder questions into the same query spec the rule
+// parser produces. Without one, Spendlens uses rules only.
 const MODEL = "claude-opus-5-5";
 
-async function structured({ system, prompt, schema }) {
+async function structured({ system, prompt, schema, key }) {
+  const client = claudeClient(key);
   if (!client) return null;
   try {
     const response = await client.beta.messages.create({
@@ -24,7 +25,7 @@ async function structured({ system, prompt, schema }) {
     const text = response.content.find((b) => b.type === "text")?.text;
     return text ? JSON.parse(text) : null;
   } catch (error) {
-    if (error instanceof Anthropic.APIError) console.warn(`[claude] API error ${error.status}: ${error.message}`);
+    if (error instanceof Anthropic.APIError) console.warn(`[claude] API error ${error.status}`);
     else console.warn("[claude] request failed:", error.message);
     return null;
   }
@@ -33,8 +34,9 @@ async function structured({ system, prompt, schema }) {
 const nullable = (type) => ({ anyOf: [{ type }, { type: "null" }] });
 
 /** Extracts receipt fields from OCR text. Returns null if Claude is off or fails. */
-export function extractReceipt(ocrText, today) {
+export function extractReceipt(ocrText, today, key) {
   return structured({
+    key,
     system: "You read OCR text from shop receipts (mostly Pakistan, amounts in PKR). OCR text is noisy; correct obvious character errors. Never invent values that are not supported by the text.",
     prompt: `Today is ${today}. Extract the merchant name, purchase date (YYYY-MM-DD), grand total and line items.\n\nOCR text:\n${ocrText.slice(0, 6000)}`,
     schema: {
@@ -60,8 +62,9 @@ export function extractReceipt(ocrText, today) {
 }
 
 /** Parses a spending question into a query spec (validated again by the caller). */
-export function parseQuestionWithClaude(question, { today, merchants }) {
+export function parseQuestionWithClaude(question, { today, merchants, key }) {
   return structured({
+    key,
     system:
       "You translate questions about personal spending into a query spec. Use null for anything the question does not mention. Dates are ISO (YYYY-MM-DD); `to` is exclusive. periodLabel is a short human label such as 'last month' or 'November 2026'.",
     prompt: `Today is ${today}. Known merchants: ${merchants.slice(0, 80).join(", ")}.\nQuestion: ${question}`,

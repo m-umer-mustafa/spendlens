@@ -43,7 +43,7 @@ export const api = {
   register: (name: string, email: string, password: string) => req<User>("/api/auth/register", json("POST", { name, email, password })),
   logout: () => req<void>("/api/auth/logout", { method: "POST" }),
   demo: () => req<{ email: string; password: string }>("/api/demo"),
-  meta: () => req<{ categories: Category[]; claude: boolean }>("/api/meta"),
+  meta: () => req<{ categories: Category[]; claude: boolean; serverKey: boolean }>("/api/meta"),
   summary: (month: string) => req<Summary>(`/api/summary?month=${month}`),
   expenses: (month?: string, category?: string) => req<Expense[]>(`/api/expenses?${new URLSearchParams({ ...(month && { month }), ...(category && { category }) })}`),
   addExpense: (e: object) => req<Expense>("/api/expenses", json("POST", e)),
