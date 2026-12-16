@@ -1,5 +1,7 @@
 # Spendlens
 
+**Live demo:** https://spendlens-j4jz.onrender.com (click "Explore the demo account" on the sign-in page). Hosted on Render's free tier, so the first request after a quiet spell can take up to a minute while the server wakes up.
+
 **An AI expense tracker: snap a receipt, it reads and files it, then answer questions about your spending in plain English.**
 
 ![Dashboard](docs/screenshots/02-dashboard.png)
