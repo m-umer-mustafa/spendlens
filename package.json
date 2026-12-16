@@ -1,0 +1,19 @@
+{
+  "name": "spendlens",
+  "private": true,
+  "version": "1.0.0",
+  "description": "An AI expense tracker: snap a receipt, it reads and categorises it, and you can ask questions about your spending in plain English.",
+  "workspaces": ["server", "client"],
+  "scripts": {
+    "dev": "concurrently -n server,client -c green,yellow \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build": "npm run build -w client",
+    "start": "npm run start -w server",
+    "seed": "npm run seed -w server",
+    "test": "npm test -w server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.0"
+  },
+  "license": "MIT",
+  "author": "Muhammad Omer Mustafa"
+}

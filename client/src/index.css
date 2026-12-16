@@ -1,0 +1,90 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Archivo Black", system-ui, sans-serif;
+  --font-sans: "Space Grotesk", system-ui, sans-serif;
+  --font-mono: "Space Mono", ui-monospace, monospace;
+  --color-cream: #fff6e5;
+  --color-ink: #111111;
+  --color-mint: #7ee0b5;
+  --color-tangerine: #ff9f43;
+  --color-sky: #7cc4ff;
+  --color-lemon: #ffe066;
+  --color-pink: #ff8fab;
+  --color-lilac: #b197fc;
+  --color-red: #ff5d5d;
+}
+
+body {
+  margin: 0;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  background-color: var(--color-cream);
+  background-image: radial-gradient(rgb(17 17 17 / 0.13) 1px, transparent 1px);
+  background-size: 22px 22px;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Neo-brutalist building blocks: thick ink borders and hard offset shadows. */
+.brut {
+  background: white;
+  border: 2.5px solid var(--color-ink);
+  border-radius: 14px;
+  box-shadow: 5px 5px 0 var(--color-ink);
+}
+.brut-sm {
+  border: 2px solid var(--color-ink);
+  border-radius: 10px;
+  box-shadow: 3px 3px 0 var(--color-ink);
+}
+.btn {
+  border: 2.5px solid var(--color-ink);
+  border-radius: 12px;
+  box-shadow: 4px 4px 0 var(--color-ink);
+  font-weight: 700;
+  transition: transform 0.08s ease, box-shadow 0.08s ease;
+}
+.btn:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 5px 5px 0 var(--color-ink);
+}
+.btn:active {
+  transform: translate(3px, 3px);
+  box-shadow: 1px 1px 0 var(--color-ink);
+}
+.btn:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+.field {
+  width: 100%;
+  border: 2px solid var(--color-ink);
+  border-radius: 10px;
+  background: white;
+  padding: 0.6rem 0.8rem;
+  outline: none;
+}
+.field:focus {
+  box-shadow: 3px 3px 0 var(--color-ink);
+}
+
+/* Torn-paper bottom edge for receipt cards. */
+.receipt {
+  background: #fffdf7;
+  border: 2.5px solid var(--color-ink);
+  border-bottom: 0;
+  font-family: var(--font-mono);
+}
+/* Positioning comes from utilities (relative/absolute) so they are not overridden here. */
+.receipt::after {
+  content: "";
+  position: absolute;
+  left: -2.5px;
+  right: -2.5px;
+  bottom: -14px;
+  height: 14px;
+  background:
+    linear-gradient(-45deg, transparent 9px, #fffdf7 9px) 0 0 / 18px 14px repeat-x,
+    linear-gradient(45deg, transparent 9px, #fffdf7 9px) 0 0 / 18px 14px repeat-x;
+  filter: drop-shadow(0 2.5px 0 var(--color-ink));
+}
