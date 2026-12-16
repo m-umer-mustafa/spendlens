@@ -13,10 +13,21 @@ export type Summary = {
   anomalies: (Expense & { typical: number; times: number })[];
   recurring: { merchant: string; category: string; amount: number; occurrences: number; nextDate: string; dueInDays: number }[];
 };
+type Ocr = { text: string; confidence: number; ms: number; pdf?: boolean };
 export type ScanResult = {
+  kind: "receipt" | "transfer";
   draft: { merchant: string; amount: number; date: string; items: Item[]; category: string };
   category: { category: string; confidence: number; method: string };
-  ocr: { text: string; confidence: number; ms: number };
+  ocr: Ocr;
+  parsedBy: string;
+};
+export type StatementRow = { date: string; description: string; payee: string; amount: number; kind: string; category: string; method: string; duplicate: boolean };
+export type StatementResult = {
+  kind: "statement";
+  transactions: StatementRow[];
+  received: { count: number; total: number };
+  skipped: number;
+  ocr: Ocr;
   parsedBy: string;
 };
 export type AskResult = {
@@ -51,9 +62,10 @@ export const api = {
   deleteExpense: (id: string) => req<void>(`/api/expenses/${id}`, { method: "DELETE" }),
   scan: (file: Blob) => {
     const fd = new FormData();
-    fd.append("receipt", file, "receipt.png");
-    return req<ScanResult>("/api/receipts/scan", { method: "POST", body: fd });
+    fd.append("receipt", file, file.type === "application/pdf" ? "statement.pdf" : "receipt.png");
+    return req<ScanResult | StatementResult>("/api/receipts/scan", { method: "POST", body: fd });
   },
+  addExpenses: (expenses: object[]) => req<{ added: number }>("/api/expenses/bulk", json("POST", { expenses })),
   ask: (question: string) => req<AskResult>("/api/ask", json("POST", { question })),
 };
 

@@ -5,6 +5,7 @@ import { parseAmount, parseDate, parseReceipt } from "../src/lib/receipt.js";
 import { buildPipeline, describeAnswer, parsePeriod, parseQuestion } from "../src/lib/nlq.js";
 import { budgetStatus, findAnomalies, findRecurring } from "../src/lib/insights.js";
 import { categoryFromRules, normaliseMerchant } from "../src/lib/categories.js";
+import { looksLikeStatement, parseStatement } from "../src/lib/statement.js";
 
 const NOW = new Date("2026-12-16T10:00:00Z");
 
@@ -131,4 +132,42 @@ test("budget status projects month-end spend", () => {
   assert.equal(food.projected, 31000);
   const [bills] = budgetStatus({ "Bills & Utilities": 16000 }, { "Bills & Utilities": 20000 }, NOW, "2026-12");
   assert.equal(bills.status, "ok", "monthly bills are not extrapolated");
+});
+
+test("amounts keep their thousands even when OCR breaks the separator", () => {
+  for (const s of ["Rs. 11,135", "PKR 11, 135.00", "11 ,135", "11,135,00", "1l,135"]) assert.equal(parseAmount(s), 11135, s);
+  assert.equal(parseAmount("Rs 1,25,000"), 125000);
+});
+
+test("a bank transfer receipt gives the recipient and the full amount", () => {
+  const r = parseReceipt(`Transfer Successful\nAmount\nPKR 11, 135.00\nTo\nCHAAYE KHANA\nAccount 0112 3456 7890\nTransaction ID 302918274615\nDate 14 Dec 2026 07:42 PM\nFee PKR 0.00`, NOW);
+  assert.equal(r.kind, "transfer");
+  assert.equal(r.total, 11135);
+  assert.equal(r.merchant, "Chaaye Khana");
+  assert.deepEqual(r.items, []);
+});
+
+test("bank statements keep only money going out, with who it went to", () => {
+  const text = `Account Statement
+01/12/2026 Opening Balance 60,000.00
+02/12/2026 IBFT TO CHAAYE KHANA REF 88213 1,250.00 58,750.00
+03/12/2026 SALARY CREDIT ACME PVT LTD 150,000.00 208,750.00
+05/12/2026 RAAST P2P TO ALI RAZA 11,135.00 197,615.00
+07/12/2026 IBFT FROM SANA MALIK 5,000.00 202,615.00
+08/12/2026 FUNDS TRANSFER TO JAZZCASH - HAMZA 2,000.00 200,615.00`;
+  assert.ok(looksLikeStatement(text));
+  const s = parseStatement(text, NOW);
+  assert.deepEqual(s.payments.map((p) => [p.payee, p.amount]), [["Chaaye Khana", 1250], ["Ali Raza", 11135], ["Hamza", 2000]]);
+  assert.equal(s.received, 2);
+  // Without a balance column, Dr/Cr marks and words decide.
+  const s2 = parseStatement(`14-Dec-26 Sent to Chaye Wala 450 Dr\n14-Dec-26 Received from Usman 3,000 Cr\n15-Dec-26 Paid to Daraz 2,999 Dr`, NOW);
+  assert.deepEqual(s2.payments.map((p) => p.payee), ["Chaye Wala", "Daraz"]);
+});
+
+test("payees named after food places are Food & Dining; people and wallets are not", () => {
+  assert.equal(categoryFromRules("Chaaye Khana"), "Food & Dining");
+  assert.equal(categoryFromRules("Kabul Dhaba"), "Food & Dining");
+  assert.equal(categoryFromRules("Ali Raza"), null);
+  assert.equal(categoryFromRules("JazzCash"), null);
+  assert.equal(categoryFromRules("Dinesh"), null);
 });

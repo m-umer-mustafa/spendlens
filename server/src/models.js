@@ -20,7 +20,7 @@ const expenseSchema = new mongoose.Schema(
     category: { type: String, enum: CATEGORY_NAMES, required: true },
     note: { type: String, maxlength: 200 },
     items: [{ _id: false, name: String, amount: Number, qty: Number }],
-    source: { type: String, enum: ["manual", "receipt", "seed"], default: "manual" },
+    source: { type: String, enum: ["manual", "receipt", "statement", "seed"], default: "manual" },
     categorizedBy: String,
     ocrConfidence: Number,
   },

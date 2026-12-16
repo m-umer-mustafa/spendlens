@@ -4,7 +4,7 @@ import { api, monthKey, monthLabel, rs, shiftMonth, type Expense } from "../lib/
 import { useApp } from "../lib/store";
 import { toast } from "../components/ui";
 
-const METHOD_LABEL: Record<string, string> = { "merchant list": "known merchant", embedding: "AI guess", learned: "learned", you: "you" };
+const METHOD_LABEL: Record<string, string> = { "merchant list": "known merchant", embedding: "AI guess", learned: "learned", you: "you", statement: "payee", claude: "Claude" };
 
 export default function Expenses() {
   const { categories, colorOf } = useApp();
@@ -56,7 +56,7 @@ export default function Expenses() {
         <button className="btn bg-white px-3 py-1.5" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Previous month">
           ←
         </button>
-        <h1 className="min-w-56 text-center font-display text-2xl">{monthLabel(month)}</h1>
+        <h1 className="min-w-0 text-center font-display text-2xl sm:min-w-56">{monthLabel(month)}</h1>
         <button className="btn bg-white px-3 py-1.5" disabled={month >= monthKey()} onClick={() => setMonth(shiftMonth(month, 1))} aria-label="Next month">
           →
         </button>
@@ -101,18 +101,18 @@ export default function Expenses() {
             <div className="brut divide-y-2 divide-ink overflow-hidden">
               <AnimatePresence initial={false}>
                 {list.map((e) => (
-                  <motion.div key={e._id} layout exit={{ opacity: 0, x: 60, height: 0 }} className="group flex items-center gap-4 bg-white px-4 py-3">
+                  <motion.div key={e._id} layout exit={{ opacity: 0, x: 60, height: 0 }} className="group grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 bg-white px-3 py-3 sm:flex sm:gap-4 sm:px-4">
                     <span className="h-9 w-9 shrink-0 rounded-lg border-2 border-ink" style={{ background: colorOf(e.category) }} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-bold">{e.merchant}</p>
                       <p className="font-mono text-[11px]">
-                        {e.source === "receipt" ? "scanned receipt · " : ""}sorted by {METHOD_LABEL[e.categorizedBy ?? ""] ?? e.categorizedBy}
+                        {e.source === "receipt" ? "scanned receipt · " : e.source === "statement" ? "bank statement · " : ""}sorted by {METHOD_LABEL[e.categorizedBy ?? ""] ?? e.categorizedBy}
                       </p>
                     </div>
                     <select
                       value={e.category}
                       onChange={(ev) => changeCategory(e, ev.target.value)}
-                      className="rounded-md border-2 border-ink px-2 py-1 text-xs font-bold"
+                      className="col-start-2 row-start-2 max-w-full justify-self-start rounded-md border-2 border-ink px-2 py-1 text-xs font-bold"
                       style={{ background: colorOf(e.category) }}
                       aria-label={`Category for ${e.merchant}`}
                     >
@@ -120,8 +120,8 @@ export default function Expenses() {
                         <option key={c.name}>{c.name}</option>
                       ))}
                     </select>
-                    <span className="w-28 text-right font-display">{rs(e.amount)}</span>
-                    <button onClick={() => remove(e)} className="opacity-0 transition group-hover:opacity-100" aria-label={`Delete ${e.merchant}`}>
+                    <span className="col-start-3 row-start-1 whitespace-nowrap text-right font-display sm:w-28">{rs(e.amount)}</span>
+                    <button onClick={() => remove(e)} className="col-start-3 row-start-2 justify-self-end px-1 opacity-0 transition focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-60" aria-label={`Delete ${e.merchant}`}>
                       ✕
                     </button>
                   </motion.div>

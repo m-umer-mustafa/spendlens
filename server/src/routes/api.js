@@ -5,11 +5,13 @@ import { z } from "zod";
 import { Expense, User } from "../models.js";
 import { CATEGORIES, CATEGORY_NAMES } from "../lib/categories.js";
 import { parseReceipt } from "../lib/receipt.js";
+import { looksLikeStatement, parseStatement } from "../lib/statement.js";
+import { pdfText } from "../lib/pdf.js";
 import { QuerySpec, buildPipeline, describeAnswer, parseQuestion } from "../lib/nlq.js";
 import { budgetStatus, findAnomalies, findRecurring } from "../lib/insights.js";
-import { categorize, learn } from "../ai/categorize.js";
+import { categorize, categorizePayment, learn } from "../ai/categorize.js";
 import { recognize } from "../ai/ocr.js";
-import { extractReceipt, parseQuestionWithClaude } from "../ai/claude.js";
+import { extractReceipt, extractStatement, parseQuestionWithClaude } from "../ai/claude.js";
 import { addKeyRoutes, claudeAvailable, serverHasKey, userKey } from "../ai/userKey.js";
 import { requireAuth } from "./auth.js";
 
@@ -21,7 +23,7 @@ addKeyRoutes(router);
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 8 * 1024 * 1024 },
-  fileFilter: (_req, file, cb) => cb(null, /^image\/(png|jpe?g|webp|bmp)$/.test(file.mimetype)),
+  fileFilter: (_req, file, cb) => cb(null, /^image\/(png|jpe?g|webp|bmp)$|^application\/pdf$/.test(file.mimetype)),
 });
 
 const uid = (req) => new mongoose.Types.ObjectId(req.userId);
@@ -53,8 +55,9 @@ const expenseInput = z.object({
   date: z.coerce.date(),
   category: z.enum(CATEGORY_NAMES).optional(),
   note: z.string().max(200).optional(),
+  categorizedBy: z.enum(["you", "statement", "learned", "merchant list", "embedding", "claude"]).optional(),
   items: z.array(z.object({ name: z.string().max(80), amount: z.number().nonnegative(), qty: z.number().positive().default(1) })).max(50).optional(),
-  source: z.enum(["manual", "receipt"]).default("manual"),
+  source: z.enum(["manual", "receipt", "statement"]).default("manual"),
   ocrConfidence: z.number().optional(),
 });
 
@@ -70,6 +73,17 @@ router.post("/expenses", async (req, res) => {
   }
   const expense = await Expense.create({ ...data, user: req.userId, categorizedBy });
   res.status(201).json(expense);
+});
+
+// Adds the payments picked from a bank statement in one go.
+router.post("/expenses/bulk", async (req, res) => {
+  const parsed = z.object({ expenses: z.array(expenseInput.extend({ category: z.enum(CATEGORY_NAMES) })).min(1).max(200) }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Check the payee, amount and date of each payment." });
+  const docs = parsed.data.expenses.map((e) => ({ ...e, user: req.userId, categorizedBy: e.categorizedBy ?? "statement" }));
+  const created = await Expense.insertMany(docs);
+  // A category the user changed while reviewing is remembered for that payee, like any correction.
+  for (const e of docs.filter((d) => d.categorizedBy === "you")) await learn(req.userId, e.merchant, e.category);
+  res.status(201).json({ added: created.length });
 });
 
 router.patch("/expenses/:id", async (req, res) => {
@@ -103,36 +117,88 @@ router.delete("/expenses/:id", async (req, res) => {
   res.status(204).end();
 });
 
-// ---------- receipts ----------
+// ---------- receipts and bank statements ----------
+const today = () => new Date().toISOString().slice(0, 10);
+
 router.post("/receipts/scan", upload.single("receipt"), async (req, res) => {
-  if (!req.file) return res.status(400).json({ error: "Upload a PNG, JPG or WebP image of a receipt." });
+  if (!req.file) return res.status(400).json({ error: "Upload a receipt or bank statement: PNG, JPG, WebP or PDF." });
   const started = Date.now();
-  const { text, confidence } = await recognize(req.file.buffer);
+  let text;
+  let confidence;
+  if (req.file.mimetype === "application/pdf") {
+    text = await pdfText(req.file.buffer).catch(() => "");
+    if (text.replace(/\s/g, "").length < 20) return res.status(422).json({ error: "This PDF has no text inside (it is a scan). Take a screenshot of the page and upload the image instead." });
+    confidence = 100;
+  } else {
+    ({ text, confidence } = await recognize(req.file.buffer));
+  }
+  const ocr = { text, confidence, ms: 0, pdf: req.file.mimetype === "application/pdf" };
+
+  if (looksLikeStatement(text)) {
+    const result = await readStatement(req, text);
+    ocr.ms = Date.now() - started;
+    return res.json({ kind: "statement", ...result, ocr });
+  }
+
   const rules = parseReceipt(text);
   let fields = { ...rules, date: rules.date?.toISOString().slice(0, 10) ?? null };
   let parsedBy = "rules";
   if (claudeAvailable(req.anthropicKey) && (confidence < 85 || !rules.total || !rules.merchant)) {
-    const ai = await extractReceipt(text, new Date().toISOString().slice(0, 10), req.anthropicKey);
+    const ai = await extractReceipt(text, today(), req.anthropicKey);
     if (ai?.total) {
       fields = { ...fields, ...ai, currency: rules.currency };
       parsedBy = "claude";
     }
   }
-  const category = await categorize(req.userId, fields.merchant ?? "", fields.items ?? []);
+  // Money sent to someone (a bank transfer receipt) is categorised by who received it.
+  const category = rules.kind === "transfer" ? await categorizePayment(req.userId, fields.merchant ?? "", "transfer") : await categorize(req.userId, fields.merchant ?? "", fields.items ?? []);
+  ocr.ms = Date.now() - started;
   res.json({
+    kind: rules.kind,
     draft: {
       merchant: fields.merchant ?? "",
       amount: fields.total ?? 0,
-      date: fields.date ?? new Date().toISOString().slice(0, 10),
-      items: fields.items ?? [],
+      date: fields.date ?? today(),
+      items: rules.kind === "transfer" ? [] : (fields.items ?? []),
       category: category.category,
     },
     category,
-    ocr: { text, confidence, ms: Date.now() - started },
+    ocr,
     parsedBy,
   });
 });
 
+/** Payments out of a statement, each with a suggested category and a flag if it was already added. */
+async function readStatement(req, text) {
+  const rules = parseStatement(text);
+  let payments = rules.payments.map((p) => ({ ...p, suggested: null }));
+  let received = { count: rules.received, total: rules.receivedTotal };
+  let parsedBy = "rules";
+  if (claudeAvailable(req.anthropicKey)) {
+    const ai = await extractStatement(text, today(), req.anthropicKey);
+    const rows = ai?.transactions?.filter((t) => /^\d{4}-\d{2}-\d{2}$/.test(t.date) && t.amount > 0) ?? [];
+    if (rows.length) {
+      const out = rows.filter((t) => t.direction === "out");
+      const ins = rows.filter((t) => t.direction === "in");
+      payments = out.map((t) => ({ date: t.date, description: t.description.slice(0, 160), payee: t.payee.slice(0, 80) || "Payment", amount: t.amount, kind: "transfer", suggested: t.category }));
+      received = { count: ins.length, total: ins.reduce((s, t) => s + t.amount, 0) };
+      parsedBy = "claude";
+    }
+  }
+  const transactions = [];
+  for (const p of payments.slice(0, 200)) {
+    // What the user taught SpendLens and the merchant list win over the model's guess.
+    const c = await categorizePayment(req.userId, p.payee, p.kind);
+    const keepOwn = c.method === "learned" || c.method === "merchant list" || !p.suggested;
+    const category = keepOwn ? c : { category: p.suggested, confidence: 0.85, method: "claude" };
+    const day = new Date(`${p.date}T00:00:00Z`);
+    const duplicate = Boolean(
+      await Expense.exists({ user: req.userId, amount: p.amount, date: { $gte: day, $lt: new Date(day.getTime() + 86400000) } }),
+    );
+    transactions.push({ ...p, suggested: undefined, category: category.category, method: category.method, duplicate });
+  }
+  return { transactions, received, skipped: rules.skipped, parsedBy };
+}
 // ---------- summary ----------
 router.get("/summary", async (req, res) => {
   const key = monthKey.safeParse(req.query.month).success ? req.query.month : currentMonth();

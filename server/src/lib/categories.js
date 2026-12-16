@@ -57,6 +57,14 @@ export const CATEGORIES = [
     synonyms: ["education", "books", "courses", "course", "learning", "university"],
   },
   {
+    // Money sent to a person or an account that does not say what it was for.
+    name: "Online Transactions",
+    color: "#a9e34b",
+    prototype: "bank transfer money sent to a person ibft raast wallet transfer",
+    synonyms: ["online transactions", "online transaction", "transfers", "transfer", "money sent", "sent money", "bank transfers", "ibft", "raast"],
+    embed: false,
+  },
+  {
     name: "Other",
     color: "#ced4da",
     prototype: "miscellaneous other",
@@ -68,7 +76,7 @@ export const CATEGORY_NAMES = CATEGORIES.map((c) => c.name);
 
 // Well-known merchants (mostly Pakistani) mapped straight to a category.
 export const MERCHANT_RULES = [
-  [/foodpanda|kfc|mcdonald|burger|pizza|hardee|savour|cafe|coffee|chai|tea|bakery|restaurant|kitchen|grill|biryani|tikka|subway|domino|gloria jean|tim hortons|howdy|ranchers|optp/i, "Food & Dining"],
+  [/foodpanda|kfc|mcdonald|burger|pizza|hardee|savour|cafe|caf\u00e9|coffee|chai|chaa?ye?\b|cha+y|tea\b|bakery|bakers|sweets|restaurant|kitchen|grill|biryani|tikka|subway|domino|gloria jean|tim hortons|howdy|ranchers|optp|kh(a|aa)na|khaane|dhaba|karahi|nihari|haleem|paratha|kebab|kabab|shawarma|broast|bbq|barbecue|samosa|halwa|lassi|juice|food|\beat(s|ery)?\b|\bdine\b|\bdiner\b|tandoor|roti|daal|chicken|cheezious|bundu khan|monal|kababjees|student biryani|nando|wendy|johnny rockets|street ?1947|tuscany/i, "Food & Dining"],
   [/imtiaz|carrefour|al-?fatah|metro cash|chase up|naheed|greenvalley|green valley|jalal sons|hyperstar|mart|grocer|super ?store|utility store/i, "Groceries"],
   [/careem|uber|indrive|bykea|yango|pso|shell|total ?parco|attock|petrol|fuel|motorway|m-tag|parking|metro bus|\bbus\b|daewoo|faisal movers|skyways|airline|\bpia\b|airblue|serene air/i, "Transport"],
   [/netflix|spotify|youtube premium|amazon prime|disney|apple\.com|icloud|google one|chatgpt|claude|github|canva|adobe|notion/i, "Subscriptions"],
@@ -88,7 +96,14 @@ export function normaliseMerchant(name) {
     .trim();
 }
 
+/** Categories the embedding step may choose; transfers are only picked from what the statement says. */
+export const EMBEDDED_CATEGORIES = CATEGORIES.filter((c) => c.name !== "Other" && c.embed !== false);
+
+/** Mobile wallets: money sent through them is a transfer, not a phone bill. */
+export const WALLETS = /jazz ?cash|easy ?paisa|sada ?pay|naya ?pay|u ?paisa|zindigi/i;
+
 export function categoryFromRules(merchant) {
+  if (WALLETS.test(merchant)) return null;
   const hit = MERCHANT_RULES.find(([re]) => re.test(merchant));
   return hit ? hit[1] : null;
 }

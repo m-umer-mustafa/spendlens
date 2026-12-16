@@ -58,7 +58,7 @@ export default function Dashboard() {
             ←
           </button>
           <AnimatePresence mode="wait">
-            <motion.h1 key={month} initial={{ y: 10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -10, opacity: 0 }} className="min-w-64 text-center font-display text-3xl">
+            <motion.h1 key={month} initial={{ y: 10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -10, opacity: 0 }} className="min-w-0 text-center font-display text-2xl sm:min-w-64 sm:text-3xl">
               {monthLabel(month)}
             </motion.h1>
           </AnimatePresence>

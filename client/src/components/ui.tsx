@@ -31,21 +31,35 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-20 border-b-[2.5px] border-ink bg-cream/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center gap-6 px-6 py-3">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 sm:px-6">
           <Logo />
-          <nav className="flex gap-1">
+          {/* On phones the tabs take a full row of their own under the logo. */}
+          <nav className="order-last grid w-full grid-cols-4 gap-1 md:order-none md:flex md:w-auto">
             {TABS.map(([to, label]) => (
-              <NavLink key={to} to={to} end={to === "/"} className="relative rounded-lg px-3.5 py-2 text-sm font-bold">
+              <NavLink key={to} to={to} end={to === "/"} className="relative min-w-0 rounded-lg px-0.5 py-2 text-center text-[13px] font-bold md:px-3.5 md:text-sm">
                 {({ isActive }) => (
                   <>
                     {isActive && <motion.span layoutId="tab" className="absolute inset-0 rounded-lg border-2 border-ink bg-lemon" transition={{ type: "spring", stiffness: 500, damping: 35 }} />}
-                    <span className="relative">{label}</span>
+                    <span className="relative block truncate">
+                      {label === "Scan receipt" ? (
+                        <>
+                          Scan<span className="hidden md:inline"> receipt</span>
+                        </>
+                      ) : label === "Dashboard" ? (
+                        <>
+                          <span className="md:hidden">Home</span>
+                          <span className="hidden md:inline">Dashboard</span>
+                        </>
+                      ) : (
+                        label
+                      )}
+                    </span>
                   </>
                 )}
               </NavLink>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-3 text-sm">
+          <div className="ml-auto flex items-center gap-2 text-sm sm:gap-3">
             <AiKeyMenu serverKey={serverKey} />
             <span className="hidden font-semibold sm:inline">{user?.name}</span>
             <button
@@ -61,7 +75,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-7xl px-6 py-8">{children}</main>
+      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">{children}</main>
     </div>
   );
 }

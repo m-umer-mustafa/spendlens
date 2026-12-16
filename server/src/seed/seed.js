@@ -27,6 +27,17 @@ const FREQUENT = [
   ["Liberty Books", 2500, 0.4],
 ];
 
+// Payments read from bank statements: [payee, typical amount, times per month, category, statement line].
+// Transfers to people land in Online Transactions; transfers to shops keep the shop's category.
+const STATEMENT = [
+  ["Chaaye Khana", 1200, 3, "Food & Dining", "IBFT TO CHAAYE KHANA"],
+  ["Kabul Dhaba", 1600, 1.2, "Food & Dining", "RAAST P2P TO KABUL DHABA"],
+  ["Ali Raza", 5000, 1.5, "Online Transactions", "RAAST P2P TO ALI RAZA"],
+  ["Sana Malik", 3500, 1, "Online Transactions", "IBFT TO SANA MALIK"],
+  ["Hamza", 2000, 1.2, "Online Transactions", "FUNDS TRANSFER TO JAZZCASH - HAMZA"],
+  ["Bilal Ahmed", 11135, 0.4, "Online Transactions", "IBFT TO BILAL AHMED"],
+];
+
 // [merchant, amount, day of month, amount jitter]
 const MONTHLY = [
   ["Nayatel", 4500, 5, 0],
@@ -53,8 +64,17 @@ export function generateExpenses(userId, now = new Date(), days = 130) {
   const round = (n) => Math.max(50, Math.round(n / 10) * 10);
   const out = [];
   const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 12));
-  const add = (merchant, amount, date, category) =>
-    out.push({ user: userId, merchant, amount, date, category: category ?? categoryFromRules(merchant) ?? "Other", source: "seed", categorizedBy: "merchant list" });
+  const add = (merchant, amount, date, category, statement) =>
+    out.push({
+      user: userId,
+      merchant,
+      amount,
+      date,
+      category: category ?? categoryFromRules(merchant) ?? "Other",
+      source: statement ? "statement" : "seed",
+      categorizedBy: statement ? "statement" : "merchant list",
+      ...(statement && { note: statement }),
+    });
 
   for (let d = days; d >= 0; d--) {
     const date = new Date(today.getTime() - d * 86400000);
@@ -62,6 +82,9 @@ export function generateExpenses(userId, now = new Date(), days = 130) {
     for (const [merchant, typical, perMonth] of FREQUENT) {
       const p = (perMonth / 30) * (weekend && /food|kfc|howdy|cinepax|gloria|savour/i.test(merchant) ? 1.6 : 1);
       if (rand() < p) add(merchant, round(typical * (0.6 + rand() * 0.8)), new Date(date.getTime() + Math.floor(rand() * 10) * 3600000));
+    }
+    for (const [payee, typical, perMonth, category, line] of STATEMENT) {
+      if (rand() < perMonth / 30) add(payee, round(typical * (0.7 + rand() * 0.6)), new Date(date.getTime() + Math.floor(rand() * 10) * 3600000), category, line);
     }
     for (const [merchant, amount, day, jitter] of MONTHLY) {
       if (date.getUTCDate() === day) add(merchant, round(amount * (1 + (rand() * 2 - 1) * jitter)), date);
@@ -72,6 +95,8 @@ export function generateExpenses(userId, now = new Date(), days = 130) {
   add("Foodpanda", 9800, ago(4));
   add("Daraz", 48500, ago(9));
   add("Coursera", 9200, ago(40), "Education");
+  // The same transfer as the sample bank receipt, so the demo shows it already read.
+  add("Bilal Ahmed", 11135, ago(2), "Online Transactions", "IBFT TO BILAL AHMED");
   return out;
 }
 

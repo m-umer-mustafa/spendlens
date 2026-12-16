@@ -8,13 +8,13 @@ import { claudeClient } from "./userKey.js";
 // parser produces. Without one, Spendlens uses rules only.
 const MODEL = "claude-opus-5-5";
 
-async function structured({ system, prompt, schema, key }) {
+async function structured({ system, prompt, schema, key, maxTokens = 4000 }) {
   const client = claudeClient(key);
   if (!client) return null;
   try {
     const response = await client.beta.messages.create({
       model: MODEL,
-      max_tokens: 4000,
+      max_tokens: maxTokens,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       output_config: { effort: "low", format: { type: "json_schema", schema } },
@@ -37,7 +37,8 @@ const nullable = (type) => ({ anyOf: [{ type }, { type: "null" }] });
 export function extractReceipt(ocrText, today, key) {
   return structured({
     key,
-    system: "You read OCR text from shop receipts (mostly Pakistan, amounts in PKR). OCR text is noisy; correct obvious character errors. Never invent values that are not supported by the text.",
+    system:
+      "You read OCR text from shop receipts and bank transfer receipts (mostly Pakistan, amounts in PKR). OCR text is noisy; correct obvious character errors. Amounts use thousands separators, sometimes broken by OCR: \"11, 135.00\" and \"11 ,135\" are 11135, never 135. For a transfer receipt the merchant is the person or business the money was sent to, and there are no line items. Never invent values that are not supported by the text.",
     prompt: `Today is ${today}. Extract the merchant name, purchase date (YYYY-MM-DD), grand total and line items.\n\nOCR text:\n${ocrText.slice(0, 6000)}`,
     schema: {
       type: "object",
@@ -56,6 +57,42 @@ export function extractReceipt(ocrText, today, key) {
         },
       },
       required: ["merchant", "date", "total", "items"],
+      additionalProperties: false,
+    },
+  });
+}
+
+/**
+ * Reads the payments in a bank statement. Each row says whether money went out or came in, so
+ * the caller can keep only spending. Returns null if Claude is off or fails.
+ */
+export function extractStatement(text, today, key) {
+  return structured({
+    key,
+    system: `You read bank statements (mostly Pakistan, amounts in PKR) from OCR or PDF text. List every transaction row. direction is "out" for money that left the account (debits, transfers sent, card purchases, bill payments, withdrawals, charges) and "in" for money received (credits, salary, transfers received, refunds). Use the running balance to decide when the columns are unclear. payee is who received the money: a person or business name, without account numbers or references. Amounts use thousands separators: "11,135.00" is 11135. category is your best guess from the payee name (a cafe, dhaba or "Chaaye Khana" is Food & Dining); use "Online Transactions" for money sent to a person or an account whose purpose is unclear. Never invent rows.`,
+    maxTokens: 12000,
+    prompt: `Today is ${today}. Categories: ${CATEGORY_NAMES.join(", ")}.\n\nStatement text:\n${text.slice(0, 12000)}`,
+    schema: {
+      type: "object",
+      properties: {
+        transactions: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              date: { type: "string" },
+              description: { type: "string" },
+              payee: { type: "string" },
+              amount: { type: "number" },
+              direction: { type: "string", enum: ["out", "in"] },
+              category: { type: "string", enum: CATEGORY_NAMES },
+            },
+            required: ["date", "description", "payee", "amount", "direction", "category"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["transactions"],
       additionalProperties: false,
     },
   });

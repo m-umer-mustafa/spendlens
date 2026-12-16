@@ -8,13 +8,15 @@ import { connectDb } from "./db.js";
 import authRoutes from "./routes/auth.js";
 import api from "./routes/api.js";
 import { warmUp } from "./ai/embeddings.js";
-import { User } from "./models.js";
+import { Expense, User } from "./models.js";
 import { DEMO, seedDemo } from "./seed/seed.js";
 
 const PORT = Number(process.env.PORT || 4000);
 
 await connectDb();
-if (!(await User.exists({ email: DEMO.email }))) {
+// Re-seed when the demo account is missing or predates the bank statement examples.
+const demo = await User.findOne({ email: DEMO.email }).select("_id").lean();
+if (!demo || !(await Expense.exists({ user: demo._id, source: "statement" }))) {
   const { count } = await seedDemo();
   console.log(`[seed] created demo account with ${count} expenses`);
 }
